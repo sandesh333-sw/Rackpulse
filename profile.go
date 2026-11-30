@@ -23,6 +23,13 @@ type ModelConfig struct {
 	Models map[string]ModelProfile `toml:"models"`
 }
 
+type OIDDefinition struct {
+	Name        string
+	OID         string
+	ScaleFactor float64
+	Unit        string
+}
+
 func LoadModelConfig(path string) (ModelConfig, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -111,4 +118,31 @@ func InitializeReadings(profile ModelProfile) Reading {
 	}
 
 	return readings
+}
+
+func (config ModelConfig) ResolveOIDs(
+	manufacturer string,
+	model string,
+) (map[string]OIDDefinition, bool) {
+	_, profile, matched := config.MatchModel(manufacturer, model)
+	if !matched {
+		return nil, false
+	}
+
+	definitions := make(map[string]OIDDefinition)
+
+	for name, metric := range profile.Readings {
+		if strings.TrimSpace(metric.OID) == "" {
+			continue
+		}
+
+		definitions[name] = OIDDefinition{
+			Name:        name,
+			OID:         metric.OID,
+			ScaleFactor: metric.ScaleFactor,
+			Unit:        metric.Unit,
+		}
+	}
+
+	return definitions, true
 }

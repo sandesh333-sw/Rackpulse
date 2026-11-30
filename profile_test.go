@@ -168,3 +168,45 @@ func TestInitializeReadings(t *testing.T) {
 		t.Error("expected bank_1 value to be nil")
 	}
 }
+
+func TestResolveOIDs(t *testing.T) {
+	config, err := LoadModelConfig("config/pdu_models.toml")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	definitions, matched := config.ResolveOIDs("APC", "APDU10150SM")
+	if !matched {
+		t.Fatal("expected APDU10150SM to match")
+	}
+
+	if len(definitions) != 4 {
+		t.Fatalf("expected 4 supported OIDs, got %d", len(definitions))
+	}
+
+	if _, exists := definitions["bank_1"]; exists {
+		t.Error("bank_1 should not have an OID definition")
+	}
+
+	inputVoltage, exists := definitions["input_voltage"]
+	if !exists {
+		t.Fatal("input_voltage definition missing")
+	}
+
+	if inputVoltage.Unit != "V" {
+		t.Errorf("expected unit V, got %q", inputVoltage.Unit)
+	}
+
+	if inputVoltage.ScaleFactor != 1.0 {
+		t.Errorf("expected scale factor 1.0, got %v", inputVoltage.ScaleFactor)
+	}
+
+	if inputVoltage.OID == "" {
+		t.Error("input_voltage OID should not be empty")
+	}
+
+	_, matched = config.ResolveOIDs("Unknown", "Unknown-PDU")
+	if matched {
+		t.Error("expected unknown model not to match")
+	}
+}

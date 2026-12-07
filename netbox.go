@@ -14,6 +14,8 @@ type NetBoxConfig struct {
 	BaseURL     string
 	Token       string
 	PDURoleSlug string
+	PDUSiteSlug string
+	PDUStatus   string
 }
 
 type NetBoxInventory struct {
@@ -31,7 +33,7 @@ func NewNetBoxInventory(config NetBoxConfig) (*NetBoxInventory, error) {
 	if config.Token == "" {
 		return nil, fmt.Errorf("NetBox API token is required")
 	}
- 
+
 	_, err := url.ParseRequestURI(config.BaseURL)
 	if err != nil {
 		return nil, fmt.Errorf("invalid NetBox base URL: %w", err)
@@ -46,36 +48,36 @@ func NewNetBoxInventory(config NetBoxConfig) (*NetBoxInventory, error) {
 }
 
 type netBoxDevice struct {
-    Name string `json:"name"`
+	Name string `json:"name"`
 
-    DeviceType struct {
-        Manufacturer struct {
-            Name string `json:"name"`
-        } `json:"manufacturer"`
+	DeviceType struct {
+		Manufacturer struct {
+			Name string `json:"name"`
+		} `json:"manufacturer"`
 
-        Model string `json:"model"`
-    } `json:"device_type"`
+		Model string `json:"model"`
+	} `json:"device_type"`
 
-    Role struct {
-        Name string `json:"name"`
-        Slug string `json:"slug"`
-    } `json:"role"`
+	Role struct {
+		Name string `json:"name"`
+		Slug string `json:"slug"`
+	} `json:"role"`
 
-    Tenant *struct {
-        Name string `json:"name"`
-    } `json:"tenant"`
+	Tenant *struct {
+		Name string `json:"name"`
+	} `json:"tenant"`
 
-    Location *struct {
-        Name string `json:"name"`
-    } `json:"location"`
+	Location *struct {
+		Name string `json:"name"`
+	} `json:"location"`
 
-    Rack *struct {
-        Name string `json:"name"`
-    } `json:"rack"`
+	Rack *struct {
+		Name string `json:"name"`
+	} `json:"rack"`
 
-    PrimaryIP4 *struct {
-        Address string `json:"address"`
-    } `json:"primary_ip4"`
+	PrimaryIP4 *struct {
+		Address string `json:"address"`
+	} `json:"primary_ip4"`
 }
 
 type netBoxResponse struct {
@@ -119,11 +121,23 @@ func (inventory *NetBoxInventory) get(ctx context.Context, endpoint string) (*ne
 }
 
 func (inventory *NetBoxInventory) ListPDUs(ctx context.Context) ([]InventoryDevice, error) {
-	endpoint := inventory.config.BaseURL + "/api/dcim/devices/?limit=100"
+	query := url.Values{}
+	query.Set("limit", "100")
 
 	if inventory.config.PDURoleSlug != "" {
-		endpoint += "&role=" + url.QueryEscape(inventory.config.PDURoleSlug)
+		query.Set("role", inventory.config.PDURoleSlug)
 	}
+
+	if inventory.config.PDUSiteSlug != "" {
+		query.Set("site", inventory.config.PDUSiteSlug)
+	}
+
+	if inventory.config.PDUStatus != "" {
+		query.Set("status", inventory.config.PDUStatus)
+	}
+
+	endpoint := inventory.config.BaseURL +
+		"/api/dcim/devices/?" + query.Encode()
 
 	devices := make([]InventoryDevice, 0)
 
@@ -207,5 +221,3 @@ func (inventory *NetBoxInventory) ListPDUs(ctx context.Context) ([]InventoryDevi
 
 	return devices, nil
 }
-
-

@@ -1,0 +1,98 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RackPulse | PDU Monitoring</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <aside class="sidebar">
+        <div class="brand">Rack<span>Pulse</span></div>
+        <nav>
+            <a class="active" href="/">Overview</a>
+            <a href="#inventory">PDU Inventory</a>
+        </nav>
+        <div class="sidebar-footer">Infrastructure Monitoring</div>
+    </aside>
+
+    <main class="main">
+        <header class="topbar">
+            <div>
+                <p class="eyebrow">MONITORING</p>
+                <h1>Dashboard</h1>
+            </div>
+            <div class="connection">
+                <span class="status-dot"></span>
+                API connected
+            </div>
+        </header>
+
+        <section class="summary">
+            <article class="card">
+                <p>Total PDUs</p>
+                <h2 id="total-pdus">--</h2>
+            </article>
+            <article class="card">
+                <p>Metrics discovered</p>
+                <h2 id="total-metrics">--</h2>
+            </article>
+            <article class="card">
+                <p>Devices with readings</p>
+                <h2 id="devices-with-readings">--</h2>
+            </article>
+        </section>
+
+        <section class="inventory" id="inventory">
+            <div class="section-heading">
+                <div>
+                    <p class="eyebrow">INFRASTRUCTURE</p>
+                    <h2>PDU Inventory</h2>
+                </div>
+                <button id="refresh-button">Refresh</button>
+            </div>
+
+            <p id="last-updated" class="muted">Loading inventory...</p>
+
+            <div class="table-wrapper">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Name</th>
+                            <th>Manufacturer</th>
+                            <th>Model</th>
+                            <th>IP Address</th>
+                            <th>Rack</th>
+                            <th>Metrics</th>
+                        </tr>
+                    </thead>
+                    <tbody id="pdu-table">
+                        <tr>
+                            <td colspan="6">Loading PDUs...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="pdu-details" id="pdu-details">
+            <div class="section-heading">
+                <div>
+                    <p class="eyebrow">DEVICE INFORMATION</p>
+                    <h2>PDU Details</h2>
+                </div>
+            </div>
+
+            <p id="details-placeholder" class="details-placeholder">
+                Select a PDU from the inventory to view its readings.
+            </p>
+
+            <div id="metric-grid" class="metric-grid"></div>
+        </section>
+
+    </main>
+
+    <script src="/static/app.js"></script>
+</body>
+</html>

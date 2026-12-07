@@ -261,3 +261,55 @@ td {
         grid-template-columns: 1fr;
     }
 }
+
+
+
+/* Inventory selection */
+
+tbody tr {
+    cursor: pointer;
+    transition: background 0.15s ease;
+}
+
+tbody tr:hover {
+    background: #f1f5f9;
+}
+
+tbody tr.selected {
+    background: #eaf2ff;
+}
+
+tbody tr.selected td:first-child {
+    color: #2563eb;
+    font-weight: 700;
+}
+
+/* Details section */
+
+.pdu-details {
+    scroll-margin-top: 24px;
+}
+
+/* Inventory selection */
+
+tbody tr {
+    cursor: pointer;
+    transition: background 0.15s ease;
+}
+
+tbody tr:hover {
+    background: #f1f5f9;
+}
+
+tbody tr.selected {
+    background: #eaf2ff;
+}
+
+tbody tr.selected td:first-child {
+    color: #2563eb;
+    font-weight: 700;
+}
+
+.pdu-details {
+    scroll-margin-top: 24px;
+}

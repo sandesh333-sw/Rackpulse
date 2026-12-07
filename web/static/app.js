@@ -1,6 +1,7 @@
 
 const table = document.getElementById("pdu-table");
 const metricGrid = document.getElementById("metric-grid");
+let selectedRow = null;
 
 async function loadPDUs() {
     const refreshButton = document.getElementById("refresh-button");
@@ -47,7 +48,16 @@ async function loadPDUs() {
                 row.appendChild(cell);
             }
 
-            row.addEventListener("click", () => showPDUDetails(pdu));
+            row.addEventListener("click", () => {
+    if (selectedRow) {
+        selectedRow.classList.remove("selected");
+    }
+
+    row.classList.add("selected");
+    selectedRow = row;
+
+    showPDUDetails(pdu);
+});
 
             table.appendChild(row);
         }

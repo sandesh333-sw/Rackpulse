@@ -313,3 +313,81 @@ tbody tr.selected td:first-child {
 .pdu-details {
     scroll-margin-top: 24px;
 }
+
+/* Smooth inventory selection */
+
+tbody tr {
+    cursor: pointer;
+    transition: background-color 180ms ease;
+}
+
+tbody tr:hover {
+    background-color: #f1f5f9;
+}
+
+tbody tr.selected {
+    background-color: #eaf2ff;
+}
+
+tbody tr.selected td:first-child {
+    color: #2563eb;
+    font-weight: 700;
+}
+
+/* Reading card animation */
+
+.metric-card {
+    animation: metricFadeIn 220ms ease both;
+}
+
+@keyframes metricFadeIn {
+    from {
+        opacity: 0;
+        transform: translateY(6px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* Reading group headings */
+
+.metric-group-title {
+    grid-column: 1 / -1;
+    margin: 8px 0 0;
+    font-size: 15px;
+    color: #334155;
+}
+
+/* Reading status colours */
+
+.metric-status {
+    display: inline-block;
+    margin-top: 5px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.metric-status.status-ok {
+    color: #15803d;
+}
+
+.metric-status.status-unavailable {
+    color: #b45309;
+}
+
+.metric-status.status-not-applicable {
+    color: #64748b;
+}
+
+/* Respect reduced-motion preferences */
+
+@media (prefers-reduced-motion: reduce) {
+    tbody tr,
+    .metric-card {
+        animation: none;
+        transition: none;
+    }
+}

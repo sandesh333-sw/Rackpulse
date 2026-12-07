@@ -1,7 +1,32 @@
-
 const table = document.getElementById("pdu-table");
 const metricGrid = document.getElementById("metric-grid");
 let selectedRow = null;
+
+function filterInventory() {
+    const searchInput = document.getElementById("pdu-search");
+    const emptyMessage = document.getElementById("search-empty");
+
+    if (!searchInput || !emptyMessage) {
+        return;
+    }
+
+    const query = searchInput.value.trim().toLowerCase();
+    const rows = table.querySelectorAll("tr");
+
+    let visibleRows = 0;
+
+    for (const row of rows) {
+        const matches = row.textContent.toLowerCase().includes(query);
+
+        row.hidden = !matches;
+
+        if (matches) {
+            visibleRows++;
+        }
+    }
+
+    emptyMessage.hidden = visibleRows > 0;
+}
 
 async function loadPDUs() {
     const refreshButton = document.getElementById("refresh-button");
@@ -49,15 +74,15 @@ async function loadPDUs() {
             }
 
             row.addEventListener("click", () => {
-    if (selectedRow) {
-        selectedRow.classList.remove("selected");
-    }
+                if (selectedRow) {
+                    selectedRow.classList.remove("selected");
+                }
 
-    row.classList.add("selected");
-    selectedRow = row;
+                row.classList.add("selected");
+                selectedRow = row;
 
-    showPDUDetails(pdu);
-});
+                showPDUDetails(pdu);
+            });
 
             table.appendChild(row);
         }
@@ -69,6 +94,8 @@ async function loadPDUs() {
 
         document.getElementById("last-updated").textContent =
             `Last updated: ${new Date().toLocaleTimeString()}`;
+
+        filterInventory();
 
     } catch (error) {
         table.replaceChildren();
@@ -97,26 +124,73 @@ function showPDUDetails(pdu) {
 
     metricGrid.replaceChildren();
 
-    for (const [name, reading] of Object.entries(metrics)) {
-        const card = document.createElement("article");
-        card.className = "metric-card";
+    const labels = {
+        input_voltage: "Input voltage",
+        phase_1: "Phase 1 current",
+        bank_1: "Bank 1 current",
+        bank_2: "Bank 2 current",
+        total_power: "Total power",
+        phase_1_warning: "Phase 1 warning threshold",
+        bank_1_warning: "Bank 1 warning threshold",
+        bank_2_warning: "Bank 2 warning threshold"
+    };
 
-        const title = document.createElement("p");
-        title.textContent = name.replaceAll("_", " ");
+    const entries = Object.entries(metrics);
 
-        const value = document.createElement("h3");
+    const measurements = entries.filter(
+        ([name]) => !name.endsWith("_warning")
+    );
 
-        value.textContent = reading.value == null
-            ? "Unavailable"
-            : `${reading.value} ${reading.unit}`;
+    const thresholds = entries.filter(
+        ([name]) => name.endsWith("_warning")
+    );
 
-        const status = document.createElement("span");
-        status.className = "metric-status";
-        status.textContent = reading.status.replaceAll("_", " ");
+    function addGroup(title, groupEntries) {
+        if (groupEntries.length === 0) {
+            return;
+        }
 
-        card.append(title, value, status);
-        metricGrid.appendChild(card);
+        const heading = document.createElement("h3");
+        heading.className = "metric-group-title";
+        heading.textContent = title;
+        metricGrid.appendChild(heading);
+
+        for (const [name, reading] of groupEntries) {
+            const card = document.createElement("article");
+            card.className = "metric-card";
+
+            const label = document.createElement("p");
+            label.textContent = labels[name] ||
+                name.replaceAll("_", " ");
+
+            const value = document.createElement("h3");
+
+            if (reading.value == null) {
+                value.textContent = "Unavailable";
+            } else {
+                const formattedValue = Number(reading.value)
+                    .toFixed(2)
+                    .replace(/\.?0+$/, "");
+
+                value.textContent =
+                    `${formattedValue} ${reading.unit || ""}`.trim();
+            }
+
+            const status = document.createElement("span");
+            const readingStatus = reading.status || "unavailable";
+
+            status.className =
+                `metric-status status-${readingStatus.replaceAll("_", "-")}`;
+
+            status.textContent = readingStatus.replaceAll("_", " ");
+
+            card.append(label, value, status);
+            metricGrid.appendChild(card);
+        }
     }
+
+    addGroup("Measurements", measurements);
+    addGroup("Warning thresholds", thresholds);
 
     document.getElementById("pdu-details").scrollIntoView({
         behavior: "smooth",
@@ -124,6 +198,14 @@ function showPDUDetails(pdu) {
     });
 }
 
-document.getElementById("refresh-button").addEventListener("click", loadPDUs);
+document.getElementById("pdu-search").addEventListener(
+    "input",
+    filterInventory
+);
+
+document.getElementById("refresh-button").addEventListener(
+    "click",
+    loadPDUs
+);
 
 loadPDUs();

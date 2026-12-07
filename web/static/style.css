@@ -391,3 +391,31 @@ tbody tr.selected td:first-child {
         transition: none;
     }
 }
+
+/* Inventory search */
+
+.inventory-search {
+    margin: 18px 0;
+}
+
+.inventory-search input {
+    width: 100%;
+    max-width: 420px;
+    padding: 11px 14px;
+    border: 1px solid #dbe2ea;
+    border-radius: 8px;
+    font-size: 14px;
+    outline: none;
+    transition: border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.inventory-search input:focus {
+    border-color: #3b82f6;
+    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.12);
+}
+
+#search-empty {
+    color: #718096;
+    font-size: 13px;
+    margin-top: 10px;
+}

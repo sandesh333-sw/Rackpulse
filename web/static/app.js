@@ -1,6 +1,9 @@
 const table = document.getElementById("pdu-table");
 const metricGrid = document.getElementById("metric-grid");
 let selectedRow = null;
+let selectedPDUName = null;
+let detailsRequestID = 0;
+let detailsAbortController = null;
 
 function filterInventory() {
     const searchInput = document.getElementById("pdu-search");
@@ -28,8 +31,29 @@ function filterInventory() {
     emptyMessage.hidden = visibleRows > 0;
 }
 
+function cancelDetailRequest() {
+    if (detailsAbortController) {
+        detailsAbortController.abort();
+        detailsAbortController = null;
+    }
+}
+
+function supportedMetricCount(pdu) {
+    const metrics = Object.values(pdu.readings?.metrics || {});
+
+    return metrics.filter(
+        (reading) => reading.status !== "not_applicable"
+    ).length;
+}
+
 async function loadPDUs() {
     const refreshButton = document.getElementById("refresh-button");
+    const previouslySelectedName = selectedPDUName;
+
+    cancelDetailRequest();
+
+    // Ignore any detail response that belongs to the inventory being replaced.
+    detailsRequestID++;
 
     refreshButton.disabled = true;
     table.replaceChildren();
@@ -38,31 +62,32 @@ async function loadPDUs() {
         const response = await fetch("/api/v1/pdus");
 
         if (!response.ok) {
-            throw new Error(`API returned HTTP ${response.status}`);
+            throw new Error("API returned HTTP " + response.status);
         }
 
         const pdus = await response.json();
 
         let totalMetrics = 0;
-        let devicesWithReadings = 0;
+        let devicesWithMetrics = 0;
 
         for (const pdu of pdus) {
-            const metrics = Object.keys(pdu.readings?.metrics || {}).length;
+            const metrics = supportedMetricCount(pdu);
 
             totalMetrics += metrics;
 
             if (metrics > 0) {
-                devicesWithReadings++;
+                devicesWithMetrics++;
             }
 
             const row = document.createElement("tr");
+            row.dataset.pduName = pdu.name ?? "";
             row.style.cursor = "pointer";
 
             const values = [
                 pdu.name,
                 pdu.manufacturer,
                 pdu.model,
-                pdu.ip_address,
+                pdu.ip_address || "Unassigned",
                 pdu.rack_number,
                 metrics
             ];
@@ -74,14 +99,7 @@ async function loadPDUs() {
             }
 
             row.addEventListener("click", () => {
-                if (selectedRow) {
-                    selectedRow.classList.remove("selected");
-                }
-
-                row.classList.add("selected");
-                selectedRow = row;
-
-                showPDUDetails(pdu);
+                selectPDU(pdu, row);
             });
 
             table.appendChild(row);
@@ -89,13 +107,38 @@ async function loadPDUs() {
 
         document.getElementById("total-pdus").textContent = pdus.length;
         document.getElementById("total-metrics").textContent = totalMetrics;
-        document.getElementById("devices-with-readings").textContent =
-            devicesWithReadings;
+        const devicesWithMetricsElement = document.getElementById("devices-with-metrics");
+        if (devicesWithMetricsElement) {
+            devicesWithMetricsElement.textContent =
+            devicesWithMetrics;
+        }
 
         document.getElementById("last-updated").textContent =
-            `Last updated: ${new Date().toLocaleTimeString()}`;
+            "Inventory refreshed: " + new Date().toLocaleTimeString();
 
         filterInventory();
+
+        if (previouslySelectedName) {
+            const selectedPDU = pdus.find(
+                (pdu) => pdu.name === previouslySelectedName
+            );
+
+            if (selectedPDU) {
+                const selectedDeviceRow = Array.from(
+                    table.querySelectorAll("tr")
+                ).find((row) => row.dataset.pduName === selectedPDU.name);
+
+                if (selectedDeviceRow) {
+                    selectPDU(selectedPDU, selectedDeviceRow, false);
+                }
+            } else {
+                selectedPDUName = null;
+                selectedRow = null;
+                document.getElementById("details-placeholder").textContent =
+                    "Select a PDU from the inventory to view its readings.";
+                metricGrid.replaceChildren();
+            }
+        }
 
     } catch (error) {
         table.replaceChildren();
@@ -104,7 +147,7 @@ async function loadPDUs() {
         const cell = document.createElement("td");
 
         cell.colSpan = 6;
-        cell.textContent = `Failed to load inventory: ${error.message}`;
+        cell.textContent = "Failed to load inventory: " + error.message;
 
         row.appendChild(cell);
         table.appendChild(row);
@@ -114,13 +157,92 @@ async function loadPDUs() {
     }
 }
 
-function showPDUDetails(pdu) {
+function selectPDU(pdu, row, scroll = true) {
+    cancelDetailRequest();
+
+    if (selectedRow) {
+        selectedRow.classList.remove("selected");
+    }
+
+    row.classList.add("selected");
+    selectedRow = row;
+    selectedPDUName = pdu.name;
+
+    const requestID = ++detailsRequestID;
+
+    // Show inventory and the current unavailable placeholders immediately.
+    showPDUDetails(pdu, scroll);
+    if (!pdu.ip_address) {
+        return;
+    }
+    const placeholder = document.getElementById("details-placeholder");
+    if (supportedMetricCount(pdu) === 0) {
+        placeholder.textContent += " | No supported readings for this model.";
+        return;
+    }
+    placeholder.textContent += " | Loading readings...";
+    loadPDUReadings(pdu, requestID);
+}
+
+async function loadPDUReadings(pdu, requestID) {
+    const controller = new AbortController();
+    detailsAbortController = controller;
+
+    try {
+        const response = await fetch(
+            "/api/v1/pdus/" + encodeURIComponent(pdu.name),
+            { signal: controller.signal }
+        );
+
+        if (!response.ok) {
+            const errorBody = (await response.text()).trim();
+            const statusMessage = "API returned HTTP " + response.status;
+            throw new Error(
+                errorBody ? statusMessage + ": " + errorBody : statusMessage
+            );
+        }
+
+        const detailedPDU = await response.json();
+
+        if (
+            requestID !== detailsRequestID ||
+            selectedPDUName !== pdu.name
+        ) {
+            return;
+        }
+
+        showPDUDetails(detailedPDU, false);
+    } catch (error) {
+        if (
+            error.name === "AbortError" ||
+            requestID !== detailsRequestID ||
+            selectedPDUName !== pdu.name
+        ) {
+            return;
+        }
+
+        const placeholder = document.getElementById("details-placeholder");
+        placeholder.textContent =
+            pduSummary(pdu) + " | Readings unavailable: " + error.message;
+    } finally {
+        if (detailsAbortController === controller) {
+            detailsAbortController = null;
+        }
+    }
+}
+
+function pduSummary(pdu) {
+    const address = pdu.ip_address || "not assigned in NetBox";
+
+    return pdu.name + " | " + pdu.manufacturer + " " + pdu.model +
+        " | Rack " + pdu.rack_number + " | IP " + address;
+}
+
+function showPDUDetails(pdu, scroll = true) {
     const placeholder = document.getElementById("details-placeholder");
     const metrics = pdu.readings?.metrics || {};
 
-    placeholder.textContent =
-        `${pdu.name} | ${pdu.manufacturer} ${pdu.model} | ` +
-        `Rack ${pdu.rack_number} | ${pdu.ip_address}`;
+    placeholder.textContent = pduSummary(pdu);
 
     metricGrid.replaceChildren();
 
@@ -192,10 +314,12 @@ function showPDUDetails(pdu) {
     addGroup("Measurements", measurements);
     addGroup("Warning thresholds", thresholds);
 
-    document.getElementById("pdu-details").scrollIntoView({
-        behavior: "smooth",
-        block: "start"
-    });
+    if (scroll) {
+        document.getElementById("pdu-details").scrollIntoView({
+            behavior: "smooth",
+            block: "start"
+        });
+    }
 }
 
 document.getElementById("pdu-search").addEventListener(

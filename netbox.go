@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strings"
 	"time"
@@ -47,37 +48,64 @@ func NewNetBoxInventory(config NetBoxConfig) (*NetBoxInventory, error) {
 	}, nil
 }
 
+type netBoxLabel struct {
+	Name    string `json:"name"`
+	Display string `json:"display"`
+}
+
+func (label netBoxLabel) text() string {
+	if name := strings.TrimSpace(label.Name); name != "" {
+		return name
+	}
+	return strings.TrimSpace(label.Display)
+}
+
+type netBoxIP struct {
+	Address string `json:"address"`
+	Display string `json:"display"`
+}
+
+func (ip *netBoxIP) host() string {
+	if ip == nil {
+		return ""
+	}
+	for _, value := range []string{ip.Address, ip.Display} {
+		value = strings.TrimSpace(value)
+		if addr, err := netip.ParseAddr(value); err == nil {
+			return addr.String()
+		}
+		if prefix, err := netip.ParsePrefix(value); err == nil {
+			return prefix.Addr().String()
+		}
+	}
+	return ""
+}
+
 type netBoxDevice struct {
-	Name string `json:"name"`
-
+	netBoxLabel
+	ID         int `json:"id"`
 	DeviceType struct {
-		Manufacturer struct {
-			Name string `json:"name"`
-		} `json:"manufacturer"`
-
-		Model string `json:"model"`
+		Manufacturer netBoxLabel `json:"manufacturer"`
+		Model        string      `json:"model"`
 	} `json:"device_type"`
 
 	Role struct {
-		Name string `json:"name"`
+		netBoxLabel
 		Slug string `json:"slug"`
 	} `json:"role"`
 
-	Tenant *struct {
-		Name string `json:"name"`
-	} `json:"tenant"`
+	Site struct {
+		Slug string `json:"slug"`
+	} `json:"site"`
+	Status struct {
+		Value string `json:"value"`
+	} `json:"status"`
 
-	Location *struct {
-		Name string `json:"name"`
-	} `json:"location"`
-
-	Rack *struct {
-		Name string `json:"name"`
-	} `json:"rack"`
-
-	PrimaryIP4 *struct {
-		Address string `json:"address"`
-	} `json:"primary_ip4"`
+	Tenant     netBoxLabel `json:"tenant"`
+	Location   netBoxLabel `json:"location"`
+	Rack       netBoxLabel `json:"rack"`
+	PrimaryIP  *netBoxIP   `json:"primary_ip"`
+	PrimaryIP4 *netBoxIP   `json:"primary_ip4"`
 }
 
 type netBoxResponse struct {
@@ -121,22 +149,23 @@ func (inventory *NetBoxInventory) get(ctx context.Context, endpoint string) (*ne
 }
 
 func (inventory *NetBoxInventory) ListPDUs(ctx context.Context) ([]InventoryDevice, error) {
+	config := inventory.config
 	query := url.Values{}
-	query.Set("limit", "100")
+	query.Set("limit", "1000")
 
-	if inventory.config.PDURoleSlug != "" {
-		query.Set("role", inventory.config.PDURoleSlug)
+	if config.PDURoleSlug != "" {
+		query.Set("role", config.PDURoleSlug)
 	}
 
-	if inventory.config.PDUSiteSlug != "" {
-		query.Set("site", inventory.config.PDUSiteSlug)
+	if config.PDUSiteSlug != "" {
+		query.Set("site", config.PDUSiteSlug)
 	}
 
-	if inventory.config.PDUStatus != "" {
-		query.Set("status", inventory.config.PDUStatus)
+	if config.PDUStatus != "" {
+		query.Set("status", config.PDUStatus)
 	}
 
-	endpoint := inventory.config.BaseURL +
+	endpoint := config.BaseURL +
 		"/api/dcim/devices/?" + query.Encode()
 
 	devices := make([]InventoryDevice, 0)
@@ -148,47 +177,36 @@ func (inventory *NetBoxInventory) ListPDUs(ctx context.Context) ([]InventoryDevi
 		}
 
 		for _, device := range result.Results {
-			// If configured, only include devices with the PDU role.
-			if inventory.config.PDURoleSlug != "" &&
-				device.Role.Slug != inventory.config.PDURoleSlug {
+			if config.PDURoleSlug != "" && device.Role.Slug != config.PDURoleSlug {
+				continue
+			}
+			if config.PDUSiteSlug != "" && device.Site.Slug != config.PDUSiteSlug {
+				continue
+			}
+			if config.PDUStatus != "" && device.Status.Value != config.PDUStatus {
 				continue
 			}
 
-			ipAddress := ""
-
-			if device.PrimaryIP4 != nil {
-				ipAddress = strings.Split(
-					device.PrimaryIP4.Address,
-					"/",
-				)[0]
+			name := strings.TrimSpace(device.Display)
+			if name == "" {
+				name = strings.TrimSpace(device.Name)
 			}
-
-			rackNumber := ""
-
-			if device.Rack != nil {
-				rackNumber = device.Rack.Name
+			if name == "" {
+				name = fmt.Sprintf("NetBox device #%d", device.ID)
 			}
-
-			location := ""
-
-			if device.Location != nil {
-				location = device.Location.Name
-			}
-
-			tenant := ""
-
-			if device.Tenant != nil {
-				tenant = device.Tenant.Name
+			ipAddress := device.PrimaryIP.host()
+			if ipAddress == "" {
+				ipAddress = device.PrimaryIP4.host()
 			}
 
 			devices = append(devices, InventoryDevice{
-				Name:         device.Name,
+				Name:         name,
 				IPAddress:    ipAddress,
-				RackNumber:   rackNumber,
-				Location:     location,
-				Role:         device.Role.Name,
-				Tenant:       tenant,
-				Manufacturer: device.DeviceType.Manufacturer.Name,
+				RackNumber:   device.Rack.text(),
+				Location:     device.Location.text(),
+				Role:         device.Role.text(),
+				Tenant:       device.Tenant.text(),
+				Manufacturer: device.DeviceType.Manufacturer.text(),
 				Model:        device.DeviceType.Model,
 			})
 		}
@@ -202,7 +220,7 @@ func (inventory *NetBoxInventory) ListPDUs(ctx context.Context) ([]InventoryDevi
 			return nil, fmt.Errorf("invalid NetBox pagination URL: %w", err)
 		}
 
-		baseURL, err := url.Parse(inventory.config.BaseURL)
+		baseURL, err := url.Parse(config.BaseURL)
 		if err != nil {
 			return nil, fmt.Errorf("invalid configured NetBox URL: %w", err)
 		}
